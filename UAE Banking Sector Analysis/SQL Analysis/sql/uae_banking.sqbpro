@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="UTF-8"?><sqlb_project><db path="C:/Users/rootl/OneDrive/Desktop/Data Analyst Portofolio/UAE Banking Sector Analysis/SQL Analysis/database/uae_banking.db" readonly="0" foreign_keys="1" case_sensitive_like="0" temp_store="0" wal_autocheckpoint="1000" synchronous="2"/><attached/><window><main_tabs open="structure browser pragmas query" current="3"/></window><tab_structure><column_width id="0" width="300"/><column_width id="1" width="0"/><column_width id="2" width="100"/><column_width id="3" width="8184"/><column_width id="4" width="0"/><expanded_item id="0" parent="1"/><expanded_item id="1" parent="1"/><expanded_item id="2" parent="1"/><expanded_item id="3" parent="1"/></tab_structure><tab_browse><table title="banking_monthly" custom_title="0" dock_id="1" table="4,15:mainbanking_monthly"/><dock_state state="000000ff00000000fd00000001000000020000000000000000fc0100000001fb000000160064006f0063006b00420072006f00770073006500310100000000ffffffff0000011800ffffff000000000000000000000004000000040000000800000008fc00000000"/><default_encoding codec=""/><browse_table_settings/></tab_browse><tab_sql><sql name="SQL 1*">
+-- ========================================================= --
+-- Verifying the data -- 
+SELECT COUNT(*) AS total_months
+FROM banking_monthly;
+
+SELECT COUNT(*) AS total_variables
+FROM data_dictionary;
+
+SELECT *
+FROM banking_monthly
+LIMIT 5;
+
+SELECT *
+FROM data_dictionary
+LIMIT 5;
+
+SELECT
+    Reporting_Month,
+    COUNT(*) AS month_count
+FROM banking_monthly
+GROUP BY Reporting_Month
+HAVING COUNT(*) &gt; 1;
+
+SELECT
+    COUNT(*) AS total_rows,
+    SUM(CASE WHEN Reporting_Month IS NULL THEN 1 ELSE 0 END) AS missing_months,
+    SUM(CASE WHEN Gross_Bank_Assets_AED_Bn IS NULL THEN 1 ELSE 0 END) AS missing_assets,
+    SUM(CASE WHEN Gross_Credit_AED_Bn IS NULL THEN 1 ELSE 0 END) AS missing_credit,
+    SUM(CASE WHEN Domestic_Credit_AED_Bn IS NULL THEN 1 ELSE 0 END) AS missing_domestic_credit,
+    SUM(CASE WHEN Foreign_Credit_AED_Bn IS NULL THEN 1 ELSE 0 END) AS missing_foreign_credit,
+    SUM(CASE WHEN Bank_Deposits_AED_Bn IS NULL THEN 1 ELSE 0 END) AS missing_deposits
+FROM banking_monthly;
+
+SELECT
+    typeof(Gross_Bank_Assets_AED_Bn) AS assets_type,
+    typeof(Gross_Credit_AED_Bn) AS credit_type,
+    typeof(Domestic_Credit_AED_Bn) AS domestic_credit_type,
+    typeof(Foreign_Credit_AED_Bn) AS foreign_credit_type,
+    typeof(Bank_Deposits_AED_Bn) AS deposits_type
+FROM banking_monthly
+LIMIT 1;
+
+SELECT
+    Reporting_Month,
+    Gross_Credit_AED_Bn,
+    Domestic_Credit_AED_Bn,
+    Foreign_Credit_AED_Bn,
+    ROUND(
+        Gross_Credit_AED_Bn
+        - Domestic_Credit_AED_Bn
+        - Foreign_Credit_AED_Bn,
+        6
+    ) AS reconciliation_difference
+FROM banking_monthly;
+
+PRAGMA table_info(banking_monthly);
+-- =============================================================== --
+-- Monthly Banking Sector Trends -- 
+-- =============================================================== --
+
+SELECT
+    Reporting_Month,
+
+    Gross_Bank_Assets_AED_Bn,
+    ROUND(
+        Gross_Bank_Assets_AED_Bn
+        - LAG(Gross_Bank_Assets_AED_Bn)
+          OVER (ORDER BY Reporting_Month),
+        6
+    ) AS Assets_Change_AED_Bn,
+
+    ROUND(
+        (
+            Gross_Bank_Assets_AED_Bn
+            / LAG(Gross_Bank_Assets_AED_Bn)
+              OVER (ORDER BY Reporting_Month) - 1
+        ) * 100,
+        4
+    ) AS Assets_MoM_Growth_Pct,
+
+    Gross_Credit_AED_Bn,
+    ROUND(
+        Gross_Credit_AED_Bn
+        - LAG(Gross_Credit_AED_Bn)
+          OVER (ORDER BY Reporting_Month),
+        6
+    ) AS Credit_Change_AED_Bn,
+
+    ROUND(
+        (
+            Gross_Credit_AED_Bn
+            / LAG(Gross_Credit_AED_Bn)
+              OVER (ORDER BY Reporting_Month) - 1
+        ) * 100,
+        4
+    ) AS Credit_MoM_Growth_Pct,
+
+    Bank_Deposits_AED_Bn,
+    ROUND(
+        Bank_Deposits_AED_Bn
+        - LAG(Bank_Deposits_AED_Bn)
+          OVER (ORDER BY Reporting_Month),
+        6
+    ) AS Deposits_Change_AED_Bn,
+
+    ROUND(
+        (
+            Bank_Deposits_AED_Bn
+            / LAG(Bank_Deposits_AED_Bn)
+              OVER (ORDER BY Reporting_Month) - 1
+        ) * 100,
+        4
+    ) AS Deposits_MoM_Growth_Pct,
+
+    ROUND(
+        (
+            Gross_Credit_AED_Bn
+            / LAG(Gross_Credit_AED_Bn)
+              OVER (ORDER BY Reporting_Month)
+            -
+            Bank_Deposits_AED_Bn
+            / LAG(Bank_Deposits_AED_Bn)
+              OVER (ORDER BY Reporting_Month)
+        ) * 100,
+        4
+    ) AS Credit_Deposit_Growth_Gap_Pp
+
+FROM banking_monthly
+ORDER BY Reporting_Month;
+-- =========================================================== --
+-- DOMESTIC CREDIT SEGMENT ANALYSIS --
+-- ========================================================== --
+
+WITH Segment_Comparison AS (
+
+    SELECT
+        'Government' AS Credit_Segment,
+        MAX(CASE WHEN Reporting_Month = '2025-08-31'
+            THEN Domestic_Credit_Government_AED_Bn END) AS Aug_2025,
+        MAX(CASE WHEN Reporting_Month = '2026-08-31'
+            THEN Domestic_Credit_Government_AED_Bn END) AS Aug_2026
+    FROM banking_monthly
+
+    UNION ALL
+
+    SELECT
+        'GREs',
+        MAX(CASE WHEN Reporting_Month = '2025-08-31'
+            THEN Domestic_Credit_GREs_AED_Bn END),
+        MAX(CASE WHEN Reporting_Month = '2026-08-31'
+            THEN Domestic_Credit_GREs_AED_Bn END)
+    FROM banking_monthly
+
+    UNION ALL
+
+    SELECT
+        'Corporate',
+        MAX(CASE WHEN Reporting_Month = '2025-08-31'
+            THEN Domestic_Credit_Corporate_AED_Bn END),
+        MAX(CASE WHEN Reporting_Month = '2026-08-31'
+            THEN Domestic_Credit_Corporate_AED_Bn END)
+    FROM banking_monthly
+
+    UNION ALL
+
+    SELECT
+        'Individual',
+        MAX(CASE WHEN Reporting_Month = '2025-08-31'
+            THEN Domestic_Credit_Individual_AED_Bn END),
+        MAX(CASE WHEN Reporting_Month = '2026-08-31'
+            THEN Domestic_Credit_Individual_AED_Bn END)
+    FROM banking_monthly
+
+    UNION ALL
+
+    SELECT
+        'Other Financial Corporations',
+        MAX(CASE WHEN Reporting_Month = '2025-08-31'
+            THEN Domestic_Credit_Other_Financial_Corporations_AED_Bn END),
+        MAX(CASE WHEN Reporting_Month = '2026-08-31'
+            THEN Domestic_Credit_Other_Financial_Corporations_AED_Bn END)
+    FROM banking_monthly
+),
+
+Domestic_Credit_Growth AS (
+    SELECT
+        MAX(CASE WHEN Reporting_Month = '2026-08-31'
+            THEN Domestic_Credit_AED_Bn END)
+        -
+        MAX(CASE WHEN Reporting_Month = '2025-08-31'
+            THEN Domestic_Credit_AED_Bn END) AS Total_Change
+    FROM banking_monthly
+)
+
+SELECT
+    Credit_Segment,
+    ROUND(Aug_2025, 3) AS Aug_2025_AED_Bn,
+    ROUND(Aug_2026, 3) AS Aug_2026_AED_Bn,
+
+    ROUND(Aug_2026 - Aug_2025, 3)
+        AS Change_AED_Bn,
+
+    ROUND(
+        (Aug_2026 / Aug_2025 - 1) * 100,
+        2
+    ) AS Growth_Pct,
+
+    ROUND(
+        (Aug_2026 - Aug_2025)
+        / Total_Change * 100,
+        2
+    ) AS Contribution_to_Domestic_Credit_Growth_Pct
+
+FROM Segment_Comparison
+CROSS JOIN Domestic_Credit_Growth
+ORDER BY Change_AED_Bn DESC;
+
+-- ==========================================================
+-- DEPOSIT COMPONENT RECONCILIATION --
+-- ==========================================================
+
+SELECT
+    Reporting_Month,
+
+    ROUND(
+        Resident_Deposits_AED_Bn
+        - (
+            Resident_Corporate_Deposits_AED_Bn
+            + Resident_Individual_Deposits_AED_Bn
+            + Resident_Government_Deposits_AED_Bn
+            + Resident_GREs_Deposits_AED_Bn
+            + Resident_Other_Financial_Corporations_Deposits_AED_Bn
+        ), 6
+    ) AS Resident_Difference,
+
+    ROUND(
+        Non_Resident_Deposits_AED_Bn
+        - (
+            Non_Resident_Corporate_Deposits_AED_Bn
+            + Non_Resident_Individual_Deposits_AED_Bn
+            + Non_Resident_Government_Non_Commercial_Deposits_AED_Bn
+            + Non_Resident_Other_Financial_Corporations_Deposits_AED_Bn
+        ), 6
+    ) AS Non_Resident_Difference
+
+FROM banking_monthly
+ORDER BY Reporting_Month;</sql><current_tab id="0"/></tab_sql></sqlb_project>
